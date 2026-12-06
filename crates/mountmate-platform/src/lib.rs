@@ -1302,13 +1302,9 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn linux_desktop_launcher_executes_paths_with_spaces_percent_and_quotes() {
-        use std::process::Command;
+        use gio::prelude::{AppInfoExt, AppLaunchContextExt};
+        use std::time::{Duration, Instant};
 
-        match Command::new("gio").arg("version").output() {
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return,
-            Err(error) => panic!("could not check Gio availability: {error}"),
-            Ok(output) => assert!(output.status.success(), "Gio is not usable"),
-        }
         let temp = tempdir().unwrap();
         let executable = temp
             .path()
@@ -1323,38 +1319,32 @@ mod tests {
         let data_home = temp.path().join("desktop data");
         install_linux_application_identity(&data_home, &executable).unwrap();
         let launcher = data_home.join(format!("applications/{APPLICATION_ID}.desktop"));
-        let output = Command::new("gio")
-            .arg("launch")
-            .arg(&launcher)
-            .env("MOUNTMATE_LAUNCH_RESULT", &launched)
-            .output()
-            .unwrap();
-        assert!(
-            output.status.success(),
-            "desktop launch failed: {}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-        assert_eq!(
-            std::fs::read_to_string(&launched).unwrap(),
-            format!("{}\n", executable.display())
-        );
+        // Use the same GIO desktop-entry parser as the application. Ubuntu 20.04's
+        // GIO library supports launching even though its CLI has no `launch` command.
+        let app = gio::DesktopAppInfo::from_filename(&launcher).unwrap();
+        let context = gio::AppLaunchContext::new();
+        context.setenv("MOUNTMATE_LAUNCH_RESULT", launched.to_str().unwrap());
+        let assert_result = |expected: &str| {
+            let deadline = Instant::now() + Duration::from_secs(5);
+            loop {
+                if let Ok(contents) = std::fs::read_to_string(&launched)
+                    && contents == expected
+                {
+                    break;
+                }
+                assert!(
+                    Instant::now() < deadline,
+                    "desktop launch did not produce {expected:?}: {:?}",
+                    std::fs::read_to_string(&launched)
+                );
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        };
+        app.launch(&[], Some(&context)).unwrap();
+        assert_result(&format!("{}\n", executable.display()));
         let uri = "ssh-mountmate://open?site=example&root=sample&subpath=Data%20%E6%A0%B7%E6%9C%AC";
-        let output = Command::new("gio")
-            .args(["launch"])
-            .arg(&launcher)
-            .arg(uri)
-            .env("MOUNTMATE_LAUNCH_RESULT", &launched)
-            .output()
-            .unwrap();
-        assert!(
-            output.status.success(),
-            "{}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-        assert_eq!(
-            std::fs::read_to_string(launched).unwrap(),
-            format!("{}\n{uri}\n", executable.display())
-        );
+        app.launch_uris(&[uri], Some(&context)).unwrap();
+        assert_result(&format!("{}\n{uri}\n", executable.display()));
     }
 }
 

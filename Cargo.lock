@@ -3169,7 +3169,7 @@ dependencies = [
 
 [[package]]
 name = "mountmate-core"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "base64 0.22.1",
  "bcrypt",
@@ -3204,7 +3204,7 @@ dependencies = [
 
 [[package]]
 name = "mountmate-platform"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "futures-lite",
  "gio",
@@ -3226,7 +3226,7 @@ dependencies = [
 
 [[package]]
 name = "mountmate-sai"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "mountmate-core",
  "oauth2",
@@ -5427,7 +5427,7 @@ dependencies = [
 
 [[package]]
 name = "ssh-mountmate"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "async-channel 2.5.0",
  "chrono",

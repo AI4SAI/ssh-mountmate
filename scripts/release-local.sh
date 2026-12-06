@@ -45,7 +45,13 @@ check_run() {
   jq -e '[.[].jobs[]] as $jobs |
     ([$jobs[] | select(.name == "quality" and .conclusion == "success")] | length == 1) and
     ([$jobs[] | select(.name == "release-set" and .conclusion == "success")] | length == 1) and
-    ([$jobs[] | select((.name | startswith("build (")) and .conclusion == "success")] | length == 6)
+    ([$jobs[] | select((.name | startswith("build (")) and .conclusion == "success")] | length == 4) and
+    (["x64", "arm64"] as $arches |
+      [($arches[] | "linux / Build Linux \(.) on Ubuntu 20.04"),
+       (["20.04", "22.04", "24.04", "26.04"][] as $ubuntu | $arches[] |
+         "linux / Ubuntu \($ubuntu) / \(.) runtime")] as $required |
+      all($required[]; . as $name |
+        ([$jobs[] | select(.name == $name and .conclusion == "success")] | length == 1)))
   ' "$work/jobs.json" >/dev/null
 }
 

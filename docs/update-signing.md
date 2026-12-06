@@ -80,6 +80,9 @@ Use Linux with Bash, Git, GitHub CLI, jq, curl, OpenSSL 3, unzip and GNU coreuti
 Review the exact source and workflow before building. The candidate workflow checks
 out `github.sha`, runs quality checks and all six platform builds, then uploads the
 unsigned `SSHMountMate-release-set` plus the public-only `SSHMountMate-release-verifier`.
+Linux packages additionally pass the eight userspace/architecture runtime jobs in
+[linux-compatibility.md](linux-compatibility.md) before release aggregation. The local
+entry point requires these jobs as well as all six platform builds.
 No release private key is involved. `candidate.json` records the repository, exact
 source SHA, run ID, run attempt, version, key ID and public fingerprint.
 
@@ -89,11 +92,11 @@ below requires an explicit tag, full SHA and run ID. Replace the example SHA/run
 choose a new staging directory outside the source checkout:
 
 ```bash
-bash scripts/release-local.sh prepare v0.0.1 FULL_40_CHARACTER_SHA EXACT_RUN_ID /absolute/release-staging
-bash scripts/release-local.sh sign v0.0.1 FULL_40_CHARACTER_SHA EXACT_RUN_ID /absolute/release-staging \
+bash scripts/release-local.sh prepare v0.0.2 FULL_40_CHARACTER_SHA EXACT_RUN_ID /absolute/release-staging
+bash scripts/release-local.sh sign v0.0.2 FULL_40_CHARACTER_SHA EXACT_RUN_ID /absolute/release-staging \
   /home/stardust/.local/share/orca-native/bots/20/ssh-mountmate-signing/update-ed25519.pkcs8.b64
-bash scripts/release-local.sh publish v0.0.1 FULL_40_CHARACTER_SHA EXACT_RUN_ID /absolute/release-staging \
-  release-notes/v0.0.1.md
+bash scripts/release-local.sh publish v0.0.2 FULL_40_CHARACTER_SHA EXACT_RUN_ID /absolute/release-staging \
+  release-notes/v0.0.2.md
 ```
 
 `prepare` requires the successful run's exact source and workflow, six successful

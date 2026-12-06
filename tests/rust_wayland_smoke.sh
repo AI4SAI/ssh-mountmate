@@ -58,10 +58,14 @@ export SSH_MOUNTMATE_TRACE_FILE="$test_root/gui.trace"
 export SSH_MOUNTMATE_E2E_NATIVE_SMOKE=1
 unset DISPLAY WAYLAND_SOCKET
 
+renderer_args=(--use-pixman)
+if weston --help 2>&1 | grep -F -- '--renderer' >/dev/null; then
+  renderer_args=(--renderer=pixman)
+fi
 weston --backend=headless-backend.so \
   --socket="$WAYLAND_DISPLAY" \
   --idle-time=0 \
-  --renderer=pixman \
+  "${renderer_args[@]}" \
   --log="$test_root/weston.log" &
 weston_pid=$!
 for _ in {1..200}; do
@@ -74,7 +78,7 @@ done
   exit 1
 }
 
-notification_probe="$(dirname "$binary")/examples/freedesktop_notification_probe"
+notification_probe="${2:-$(dirname "$binary")/examples/freedesktop_notification_probe}"
 [[ -x "$notification_probe" ]] || {
   echo "Freedesktop notification probe is missing: $notification_probe" >&2
   exit 1
