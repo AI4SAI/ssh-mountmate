@@ -133,9 +133,9 @@ mkdir -p "${config_dir}"
 awk -v marker="[127.0.0.1]:${port}" '{ print marker, $1, $2 }' "${first_host_key}.pub" >"${config_dir}/known_hosts"
 SSH_MOUNTMATE_HOST_KEY_TEST_PORT="${port}" \
 SSH_MOUNTMATE_HOST_KEY_TEST_PUBLIC="$(cat "${first_host_key}.pub")" \
-  cargo test --package mountmate-core host_key::tests::live_host_key_probe --all-features -- --ignored --exact --test-threads=1
+  bash "$(dirname "$0")/run_core_test.sh" lib host_key::tests::live_host_key_probe --ignored --exact --test-threads=1
 SSH_MOUNTMATE_TEST_RCLONE="$rclone" \
-  cargo test --package mountmate-core host_key::live_tests::live_multi_algorithm_authentication --all-features -- --ignored --exact --test-threads=1
+  bash "$(dirname "$0")/run_core_test.sh" lib host_key::live_tests::live_multi_algorithm_authentication --ignored --exact --test-threads=1
 password_obscured="$("${rclone}" obscure "${server_password}")"
 jq -n \
   --arg user "${server_user}" \
@@ -201,8 +201,8 @@ grep -F 'local file(s) are still waiting to upload' <<<"${queued_output}"
 export SSH_MOUNTMATE_ACTIVE_PACKAGE_ROOT="${package_root}"
 export SSH_MOUNTMATE_ACTIVE_STATE_FILE="${XDG_STATE_HOME}/rsshmount/local-sftp.json"
 export SSH_MOUNTMATE_ACTIVE_REMOTE_UPLOAD="${remote_root}/upload.bin"
-cargo test --package mountmate-core --test packaged_update --all-features \
-  packaged_update_preserves_real_active_mount -- \
+bash "$(dirname "$0")/run_core_test.sh" packaged_update \
+  packaged_update_preserves_real_active_mount \
   --ignored --exact --test-threads=1
 
 test "$(jq -r .pid "${secondary_state}")" = "${secondary_pid}"

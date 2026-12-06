@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   quality:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
@@ -95,6 +95,11 @@ jobs:
       - name: Wayland startup, notification, and tray capability smoke test
         run: dbus-run-session -- bash tests/rust_wayland_smoke.sh target/debug/SSHMountMate
 
+  linux:
+    uses: ./.github/workflows/linux-compatibility.yml
+    with:
+      artifact-prefix: SSHMountMate-rust
+
   build:
     strategy:
       fail-fast: false
@@ -120,14 +125,6 @@ jobs:
             artifact: SSHMountMate-rust-macos-arm64
             rclone_platform: osx
             rclone_arch: arm64
-          - os: ubuntu-latest
-            artifact: SSHMountMate-rust-linux-x64
-            rclone_platform: linux
-            rclone_arch: amd64
-          - os: ubuntu-24.04-arm
-            artifact: SSHMountMate-rust-linux-arm64
-            rclone_platform: linux
-            rclone_arch: arm64
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
@@ -140,20 +137,6 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: ./scripts/stage-winfsp.ps1
-      - name: Linux GUI dependencies
-        if: runner.os == 'Linux'
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [ "$(dpkg --print-architecture)" = arm64 ]; then
-            sudo find /etc/apt -type f \( -name '*.list' -o -name '*.sources' \) \
-              -exec sed -i \
-                's|http://ports.ubuntu.com/ubuntu-ports|https://mirror.leaseweb.com/ubuntu-ports|g' \
-                {} +
-            grep -Rqs 'https://mirror.leaseweb.com/ubuntu-ports' /etc/apt
-          fi
-          sudo apt-get -o Acquire::ForceIPv4=true -o Acquire::Retries=5 update
-          sudo apt-get -o Acquire::ForceIPv4=true -o Acquire::Retries=5 install -y libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libgl1-mesa-dri libgtk-3-dev libayatana-appindicator3-dev libfuse-dev zip xvfb xdotool x11-utils openbox xterm dbus-x11 fuse3 jq kmod openssh-client
       - name: Install verified FUSE-T for macOS mount integration
         if: runner.os == 'macOS'
         shell: bash
@@ -223,30 +206,6 @@ jobs:
           target/release/SSHMountMate --version
           target/release/SSHMountMate --help >/dev/null
           target/release/SSHMountMate --licenses >/dev/null
-      - name: Smoke-test Linux file-manager integration
-        if: runner.os == 'Linux'
-        shell: bash
-        run: |
-          set -euo pipefail
-          export HOME="${RUNNER_TEMP}/file-manager-home"
-          export XDG_DATA_HOME="${HOME}/.local/share"
-          target/release/SSHMountMate --register-file-manager-menu
-          test -x "${XDG_DATA_HOME}/nautilus/scripts/SSH MountMate - Refresh"
-          test -f "${XDG_DATA_HOME}/nemo/actions/ssh-mountmate-refresh.nemo_action"
-          test -f "${XDG_DATA_HOME}/kio/servicemenus/ssh-mountmate.desktop"
-          grep -F -- '--refresh-path %f' \
-            "${XDG_DATA_HOME}/kio/servicemenus/ssh-mountmate.desktop"
-          target/release/SSHMountMate --unregister-file-manager-menu
-          test ! -e "${XDG_DATA_HOME}/nautilus/scripts/SSH MountMate - Refresh"
-          test ! -e "${XDG_DATA_HOME}/nemo/actions/ssh-mountmate-refresh.nemo_action"
-          test ! -e "${XDG_DATA_HOME}/kio/servicemenus/ssh-mountmate.desktop"
-          export XDG_CONFIG_HOME="${HOME}/.config"
-          target/release/SSHMountMate --register-login-startup
-          startup="${XDG_CONFIG_HOME}/autostart/ssh-mountmate.desktop"
-          test -f "${startup}"
-          grep -F -- '--mount-startup' "${startup}"
-          target/release/SSHMountMate --unregister-login-startup
-          test ! -e "${startup}"
       - name: Smoke-test macOS platform registration
         if: runner.os == 'macOS'
         shell: bash
@@ -399,24 +358,6 @@ jobs:
         shell: bash
         run: bash tests/rust_macos_gui_smoke.sh "target/package/SSH MountMate.app"
       - name: Smoke-test packaged archive
-        if: runner.os == 'Linux'
-        shell: bash
-        run: |
-          set -euo pipefail
-          root="target/package/SSHMountMate"
-          archive="target/package-smoke/${{ matrix.artifact }}.zip"
-          extracted="${RUNNER_TEMP}/package-smoke"
-          mkdir -p "${root}/bin" "$(dirname "${archive}")"
-          cp target/release/SSHMountMate "${root}/SSHMountMate"
-          cp target/release/bin/rclone target/release/bin/rclone.sha256 "${root}/bin/"
-          cp THIRD_PARTY_NOTICES.md licenses/*.txt distribution/SSHMountMate.install-layout "${root}/"
-          chmod 755 "${root}/SSHMountMate" "${root}/bin/rclone"
-          (cd target/package && zip -q -r "${GITHUB_WORKSPACE}/${archive}" SSHMountMate)
-          unzip -q "${archive}" -d "${extracted}"
-          "${extracted}/SSHMountMate/SSHMountMate" --version
-          "${extracted}/SSHMountMate/bin/rclone" version
-          test -z "$(find "${extracted}" -type f \( -iname '*.py' -o -iname 'python*' -o -iname 'libpython*' \) -print -quit)"
-      - name: Smoke-test packaged archive
         if: runner.os == 'macOS'
         shell: bash
         run: |
@@ -453,31 +394,6 @@ jobs:
           if ($plink.ExitCode -ne 0) { throw "packaged Plink smoke test failed" }
           $python = Get-ChildItem $extracted -Recurse -File | Where-Object { $_.Name -match '^(python|libpython)' -or $_.Extension -eq '.py' }
           if ($python) { throw "packaged archive contains Python runtime files" }
-      - name: Build and verify embedded-rclone onefile
-        if: runner.os == 'Linux'
-        shell: bash
-        run: |
-          set -euo pipefail
-          export SSH_MOUNTMATE_EMBED_RCLONE_PATH="$(pwd)/target/release/bin/rclone"
-          export SSH_MOUNTMATE_EMBED_RCLONE_SHA256="$(tr -d '[:space:]' < target/release/bin/rclone.sha256)"
-          cargo build --release --package ssh-mountmate
-          mkdir -p target/onefile
-          cp target/release/SSHMountMate target/onefile/SSHMountMate
-          chmod 755 target/onefile/SSHMountMate
-          home="${RUNNER_TEMP}/onefile-home"
-          mkdir -p "${home}"
-          rclone_path="$(
-            HOME="${home}" \
-            XDG_CONFIG_HOME="${home}/config" \
-            XDG_CACHE_HOME="${home}/cache" \
-            XDG_STATE_HOME="${home}/state" \
-            XDG_DATA_HOME="${home}/data" \
-            target/onefile/SSHMountMate --rclone-path
-          )"
-          test -x "${rclone_path}"
-          test "$(shasum -a 256 "${rclone_path}" | awk '{print $1}')" = \
-            "${SSH_MOUNTMATE_EMBED_RCLONE_SHA256}"
-          "${rclone_path}" version
       - name: Build and verify embedded-rclone onefile
         if: runner.os == 'Windows'
         shell: pwsh
@@ -538,26 +454,6 @@ jobs:
           $plink = Start-Process -FilePath $plinkPath -ArgumentList '-V' -Wait -PassThru
           if ($plink.ExitCode -ne 0) { throw "materialized onefile Plink failed" }
       - name: Exercise packaged update and rollback
-        if: runner.os == 'Linux'
-        shell: bash
-        run: |
-          set -euo pipefail
-          xvfb-run -a dbus-run-session -- \
-            bash tests/rust_packaged_update_smoke.sh target/package/SSHMountMate
-      - name: Exercise real SFTP mount, refresh, upload, and unmount
-        if: runner.os == 'Linux'
-        shell: bash
-        run: |
-          xvfb-run -a dbus-run-session -- \
-            bash tests/rust_linux_mount_smoke.sh target/package/SSHMountMate
-      - name: Exercise OpenSSH, concurrent login mounts, and transfer windows
-        if: runner.os == 'Linux'
-        timeout-minutes: 5
-        shell: bash
-        run: |
-          xvfb-run -a dbus-run-session -- \
-            bash tests/rust_linux_openssh_startup_smoke.sh target/package/SSHMountMate
-      - name: Exercise packaged update and rollback
         if: runner.os == 'macOS'
         shell: bash
         env:
@@ -591,13 +487,6 @@ jobs:
         with:
           name: ${{ matrix.artifact }}
           path: target/onefile/SSHMountMate.exe
-          if-no-files-found: error
-      - name: Upload Linux onefile result
-        if: runner.os == 'Linux'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: ${{ matrix.artifact }}
-          path: target/onefile/SSHMountMate
           if-no-files-found: error
       - name: Upload macOS application result
         if: runner.os == 'macOS'

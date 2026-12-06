@@ -176,6 +176,11 @@ sudo xattr -r -d com.apple.quarantine /path/to/SSHMountMate*
 
 Linux:
 
+- The AI4SAI v0.0.2 candidate requires Ubuntu 22.04 compatibility on x64 and ARM64,
+  and also targets Ubuntu 20.04 (glibc 2.31). The same packages must pass the
+  [Linux compatibility checks](docs/linux-compatibility.md) on 20.04/22.04/24.04/26.04.
+  Published v0.0.1 predates this policy: its x64 package requires glibc 2.43.
+- GTK 3, XKB/Wayland and OpenGL desktop libraries; see the linked dependency command
 - bundled rclone, or a source-build configured/system rclone
 - FUSE support, usually `fuse3`
 - OpenSSH Client

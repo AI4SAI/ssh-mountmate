@@ -1,0 +1,158 @@
+name: Linux compatibility
+
+on:
+  workflow_call:
+    inputs:
+      artifact-prefix:
+        type: string
+        default: SSHMountMate
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_INCREMENTAL: '0'
+
+jobs:
+  build:
+    name: Build Linux ${{ matrix.arch }} on Ubuntu 20.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: x64
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    container: ubuntu:20.04
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Bootstrap the fixed build userspace
+        run: |
+          apt-get -o Acquire::ForceIPv4=true -o Acquire::Retries=5 update
+          apt-get -o Acquire::ForceIPv4=true -o Acquire::Retries=5 install -y --no-install-recommends ca-certificates git curl
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - name: Install build dependencies
+        run: bash scripts/linux-ci-dependencies.sh build
+      - uses: dtolnay/rust-toolchain@fa04a1451ff1842e2626ccb99004d0195b455a88
+        with:
+          toolchain: 1.97.0
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
+        with:
+          prefix-key: mountmate-rust-v1
+          shared-key: linux-ubuntu-20.04-${{ matrix.arch }}
+          cache-bin: false
+          save-if: ${{ github.ref == 'refs/heads/sai/desktop' }}
+      - name: Prepare rclone in the same oldest userspace
+        uses: ./.github/actions/rclone
+        with:
+          runner: ubuntu-20.04-container
+          save: ${{ github.ref == 'refs/heads/sai/desktop' }}
+      - name: Embed the verified rclone before compiling
+        run: |
+          echo "SSH_MOUNTMATE_EMBED_RCLONE_PATH=$(pwd)/target/release/bin/rclone" >> "$GITHUB_ENV"
+          echo "SSH_MOUNTMATE_EMBED_RCLONE_SHA256=$(cat target/release/bin/rclone.sha256)" >> "$GITHUB_ENV"
+      - run: cargo test --locked --workspace --all-features
+      - run: cargo build --locked --release --package ssh-mountmate --bin SSHMountMate --example freedesktop_notification_probe
+      - name: Enforce the ABI ceiling for both shipped executables
+        run: |
+          mkdir -p compatibility-evidence
+          bash scripts/verify-linux-abi.sh target/release/SSHMountMate target/release/bin/rclone \
+            | tee compatibility-evidence/abi.txt
+          { cat /etc/os-release; getconf GNU_LIBC_VERSION; cc --version; rustc --version; go version; } \
+            > compatibility-evidence/build-environment.txt
+      - name: Package the application and the existing integration test programs
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          mkdir -p release test-tools
+          (cd target/release && zip -q "$GITHUB_WORKSPACE/release/SSHMountMate-linux-${ARCH}.zip" SSHMountMate)
+          cargo test --locked -p mountmate-core --lib --test packaged_update --all-features --no-run --message-format=json \
+            > test-executables.json
+          for target in lib packaged_update; do
+            if [ "$target" = lib ]; then name=mountmate_core; else name=packaged_update; fi
+            executable=$(jq -sr --arg name "$name" \
+              '[.[] | select(.reason == "compiler-artifact" and .profile.test == true and .target.name == $name and .executable != null) | .executable] | unique | if length == 1 then .[0] else error("expected exactly one test executable") end' test-executables.json)
+            cp "$executable" "test-tools/$target"
+            strip --strip-debug "test-tools/$target"
+          done
+          cp target/release/examples/freedesktop_notification_probe target/release/bin/rclone.sha256 test-tools/
+          tar -czf compatibility-evidence/test-tools.tar.gz -C test-tools .
+          sha256sum "release/SSHMountMate-linux-${ARCH}.zip" compatibility-evidence/test-tools.tar.gz \
+            > compatibility-evidence/SHA256SUMS.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ${{ inputs.artifact-prefix || 'SSHMountMate' }}-linux-${{ matrix.arch }}
+          path: release/SSHMountMate-linux-${{ matrix.arch }}.zip
+          if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: Linux-compatibility-evidence-${{ matrix.arch }}
+          path: compatibility-evidence/
+          if-no-files-found: error
+
+  runtime:
+    name: Ubuntu ${{ matrix.ubuntu }} / ${{ matrix.arch }} runtime
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        ubuntu: ['20.04', '22.04', '24.04', '26.04']
+        arch: [x64, arm64]
+        include:
+          - arch: x64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    container:
+      image: ubuntu:${{ matrix.ubuntu }}
+      # Existing tests create real FUSE mounts; this is an ephemeral hosted runner.
+      options: --privileged
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Bootstrap the runtime userspace
+        run: |
+          apt-get -o Acquire::ForceIPv4=true -o Acquire::Retries=5 update
+          apt-get -o Acquire::ForceIPv4=true -o Acquire::Retries=5 install -y --no-install-recommends ca-certificates git
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - name: Install runtime dependencies only
+        run: bash scripts/linux-ci-dependencies.sh runtime
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: ${{ inputs.artifact-prefix || 'SSHMountMate' }}-linux-${{ matrix.arch }}
+          path: release
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: Linux-compatibility-evidence-${{ matrix.arch }}
+          path: compatibility-evidence
+      - name: Verify and exercise the exact final ZIP without recompiling
+        timeout-minutes: 20
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          sha256sum --check compatibility-evidence/SHA256SUMS.txt
+          mkdir test-tools
+          tar -xzf compatibility-evidence/test-tools.tar.gz -C test-tools
+          bash tests/rust_linux_compatibility_smoke.sh "release/SSHMountMate-linux-${ARCH}.zip" test-tools \
+            2>&1 | tee runtime.log
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: Linux-runtime-${{ matrix.ubuntu }}-${{ matrix.arch }}
+          path: runtime.log
+          if-no-files-found: warn

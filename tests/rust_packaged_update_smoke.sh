@@ -14,4 +14,4 @@ cleanup() {
 }
 trap cleanup EXIT
 
-cargo test --package mountmate-core --test packaged_update --all-features -- --ignored --test-threads=1
+bash "$(dirname "$0")/run_core_test.sh" packaged_update --ignored --test-threads=1

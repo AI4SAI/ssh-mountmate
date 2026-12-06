@@ -9,6 +9,10 @@ on:
       - '.cargo/**'
       - 'rust-toolchain*'
       - '.github/workflows/release.yml'
+      - '.github/workflows/linux-compatibility.yml'
+      - 'scripts/linux-*.sh'
+      - 'scripts/verify-linux-abi.sh'
+      - 'tests/*.sh'
       - '.github/actions/**'
       - 'scripts/build-rclone.sh'
       - 'scripts/verify-rclone.sh'
@@ -34,7 +38,7 @@ env:
 
 jobs:
   quality:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
@@ -58,7 +62,7 @@ jobs:
         uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
         with:
           prefix-key: mountmate-rust-v1
-          shared-key: quality-ubuntu-latest
+          shared-key: quality-ubuntu-22.04
           cache-bin: false
           save-if: ${{ github.ref == 'refs/heads/sai/desktop' }}
       - name: Enforce Rust-only product tree
@@ -135,6 +139,9 @@ jobs:
           sh scripts/generate-rust-licenses.sh "${cargo_about}" "${generated}" online
           cmp "${generated}" licenses/RUST-THIRD-PARTY.txt
 
+  linux:
+    uses: ./.github/workflows/linux-compatibility.yml
+
   build:
     strategy:
       fail-fast: false
@@ -159,14 +166,6 @@ jobs:
           - os: macos-15
             asset: SSHMountMate-macos-arm64
             rclone_platform: osx
-            rclone_arch: arm64
-          - os: ubuntu-latest
-            asset: SSHMountMate-linux-x64
-            rclone_platform: linux
-            rclone_arch: amd64
-          - os: ubuntu-24.04-arm
-            asset: SSHMountMate-linux-arm64
-            rclone_platform: linux
             rclone_arch: arm64
     runs-on: ${{ matrix.os }}
 
@@ -195,20 +194,6 @@ jobs:
           shared-key: ${{ matrix.os }}-${{ runner.arch }}
           cache-bin: false
           save-if: ${{ github.ref == 'refs/heads/sai/desktop' }}
-      - name: Install Linux GUI dependencies
-        if: runner.os == 'Linux'
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [ "$(dpkg --print-architecture)" = arm64 ]; then
-            sudo find /etc/apt -type f \( -name '*.list' -o -name '*.sources' \) \
-              -exec sed -i \
-                's|http://ports.ubuntu.com/ubuntu-ports|https://mirror.leaseweb.com/ubuntu-ports|g' \
-                {} +
-            grep -Rqs 'https://mirror.leaseweb.com/ubuntu-ports' /etc/apt
-          fi
-          sudo apt-get -o Acquire::ForceIPv4=true -o Acquire::Retries=5 update
-          sudo apt-get -o Acquire::ForceIPv4=true -o Acquire::Retries=5 install -y libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libgl1-mesa-dri libgtk-3-dev libayatana-appindicator3-dev libfuse-dev zip xvfb xdotool x11-utils openbox xterm dbus-x11 dunst haskell-gtk-sni-tray-utils weston fuse3 jq kmod openssh-client
       - name: Embed pinned official WinFsp installer (Windows only)
         if: runner.os == 'Windows'
         shell: pwsh
@@ -247,13 +232,6 @@ jobs:
           $actual = (Get-FileHash -Algorithm SHA256 target/release/bin/plink.exe).Hash.ToLowerInvariant()
           if ($actual -ne $env:PLINK_SHA256) { throw "Plink SHA-256 mismatch: $actual" }
           $actual | Set-Content -NoNewline target/release/bin/plink.exe.sha256
-
-      - name: Set Linux embedded payloads before compiling
-        if: runner.os == 'Linux'
-        shell: bash
-        run: |
-          echo "SSH_MOUNTMATE_EMBED_RCLONE_PATH=$(pwd)/target/release/bin/rclone" >> "$GITHUB_ENV"
-          echo "SSH_MOUNTMATE_EMBED_RCLONE_SHA256=$(tr -d '[:space:]' < target/release/bin/rclone.sha256)" >> "$GITHUB_ENV"
 
       - name: Set Windows embedded payloads before compiling
         if: runner.os == 'Windows'
@@ -313,22 +291,6 @@ jobs:
             throw "Windows executable unexpectedly requests elevation`n$content"
           }
 
-      - name: Build Freedesktop notification protocol probe
-        if: runner.os == 'Linux'
-        run: cargo build --release --package ssh-mountmate --example freedesktop_notification_probe
-
-      - name: Exercise Linux X11 notification and tray integration
-        if: runner.os == 'Linux'
-        timeout-minutes: 3
-        shell: bash
-        run: xvfb-run -a dbus-run-session -- bash tests/rust_single_instance_smoke.sh target/release/SSHMountMate
-
-      - name: Exercise Linux Wayland notification and tray capability integration
-        if: runner.os == 'Linux'
-        timeout-minutes: 3
-        shell: bash
-        run: dbus-run-session -- bash tests/rust_wayland_smoke.sh target/release/SSHMountMate
-
       - name: Exercise Windows one-instance, tray, and taskbar integration
         if: runner.os == 'Windows'
         timeout-minutes: 3
@@ -379,33 +341,6 @@ jobs:
           codesign --verify --deep --strict --verbose=2 "${app}"
           "${app}/Contents/MacOS/SSHMountMate" --version
           "${app}/Contents/Resources/bin/rclone" version
-          test -z "$(find "${extracted}" -type f \( -iname '*.py' -o -iname 'python*' -o -iname 'libpython*' \) -print -quit)"
-
-      - name: Package and verify embedded-rclone onefile
-        if: runner.os == 'Linux'
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p target/onefile release
-          cp target/release/SSHMountMate target/onefile/SSHMountMate
-          chmod 755 target/onefile/SSHMountMate
-          (cd target/onefile && zip -q "${GITHUB_WORKSPACE}/release/${{ matrix.asset }}.zip" SSHMountMate)
-          extracted="${RUNNER_TEMP}/onefile-release-smoke"
-          home="${RUNNER_TEMP}/onefile-home"
-          mkdir -p "${extracted}" "${home}"
-          unzip -q "release/${{ matrix.asset }}.zip" -d "${extracted}"
-          rclone_path="$(
-            HOME="${home}" \
-            XDG_CONFIG_HOME="${home}/config" \
-            XDG_CACHE_HOME="${home}/cache" \
-            XDG_STATE_HOME="${home}/state" \
-            XDG_DATA_HOME="${home}/data" \
-            "${extracted}/SSHMountMate" --rclone-path
-          )"
-          test -x "${rclone_path}"
-          test "$(shasum -a 256 "${rclone_path}" | awk '{print $1}')" = \
-            "${SSH_MOUNTMATE_EMBED_RCLONE_SHA256}"
-          "${rclone_path}" version
           test -z "$(find "${extracted}" -type f \( -iname '*.py' -o -iname 'python*' -o -iname 'libpython*' \) -print -quit)"
 
       - name: Package and verify embedded-rclone onefile
@@ -486,29 +421,6 @@ jobs:
           Expand-Archive "release/${{ matrix.asset }}.zip" $shipping
 
       - name: Exercise packaged update and rollback
-        if: runner.os == 'Linux'
-        shell: bash
-        run: |
-          set -euo pipefail
-          xvfb-run -a dbus-run-session -- \
-            bash tests/rust_packaged_update_smoke.sh "${RUNNER_TEMP}/shipping-package"
-
-      - name: Exercise real SFTP mount, refresh, upload, and unmount
-        if: runner.os == 'Linux'
-        shell: bash
-        run: |
-          xvfb-run -a dbus-run-session -- \
-            bash tests/rust_linux_mount_smoke.sh "${RUNNER_TEMP}/shipping-package"
-
-      - name: Exercise OpenSSH, concurrent login mounts, and transfer windows
-        if: runner.os == 'Linux'
-        timeout-minutes: 5
-        shell: bash
-        run: |
-          xvfb-run -a dbus-run-session -- \
-            bash tests/rust_linux_openssh_startup_smoke.sh "${RUNNER_TEMP}/shipping-package"
-
-      - name: Exercise packaged update and rollback
         if: runner.os == 'macOS'
         shell: bash
         env:
@@ -550,8 +462,8 @@ jobs:
           if-no-files-found: error
 
   release-set:
-    needs: [quality, build]
-    runs-on: ubuntu-latest
+    needs: [quality, build, linux]
+    runs-on: ubuntu-22.04
 
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
@@ -570,6 +482,7 @@ jobs:
           echo "RELEASE_TAG=v${version}" >> "$GITHUB_ENV"
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
+          pattern: SSHMountMate-*
           path: release-assets
           merge-multiple: true
       - name: Validate release set
@@ -642,9 +555,9 @@ jobs:
           if-no-files-found: error
 
   cache-budget:
-    needs: [quality, build]
+    needs: [quality, build, linux]
     if: always() && github.ref == 'refs/heads/sai/desktop'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     permissions:
       contents: read
       actions: write
