@@ -197,7 +197,7 @@ pub fn verify_local_release_set(
             size: bytes.len() as u64,
             digest: format!("sha256:{:x}", Sha256::digest(&bytes)),
             url: format!(
-                "https://github.com/Stardust0831/ssh-mountmate/releases/download/{release_tag}/{}",
+                "https://github.com/AI4SAI/ssh-mountmate/releases/download/{release_tag}/{}",
                 asset.name
             ),
         });
@@ -506,7 +506,7 @@ fn asset_url_matches(value: &str, release_tag: &str, asset_name: &str) -> bool {
     url.scheme() == "https"
         && matches!(url.host_str(), Some("github.com" | "www.github.com"))
         && url.path()
-            == format!("/Stardust0831/ssh-mountmate/releases/download/{release_tag}/{asset_name}")
+            == format!("/AI4SAI/ssh-mountmate/releases/download/{release_tag}/{asset_name}")
 }
 
 fn valid_key_id(value: &str) -> bool {

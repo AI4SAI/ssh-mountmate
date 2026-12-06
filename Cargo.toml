@@ -8,11 +8,11 @@ members = [
 resolver = "2"
 
 [workspace.package]
-version = "0.7.0-beta.1"
+version = "0.0.1"
 edition = "2024"
 rust-version = "1.88"
 license = "MIT"
-repository = "https://github.com/Stardust0831/ssh-mountmate"
+repository = "https://github.com/AI4SAI/ssh-mountmate"
 
 [workspace.dependencies]
 anyhow = "1.0"

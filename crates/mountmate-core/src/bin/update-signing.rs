@@ -31,6 +31,7 @@ fn run() -> Result<(), String> {
     };
     match command {
         "generate" if arguments.len() == 2 => generate(Path::new(&arguments[1])),
+        "check-update" if arguments.len() == 2 => check_update(&arguments[1]),
         "manifest" if arguments.len() == 6 => create_manifest(
             Path::new(&arguments[1]),
             &arguments[2],
@@ -58,6 +59,25 @@ fn run() -> Result<(), String> {
     }
 }
 
+fn check_update(current_version: &str) -> Result<(), String> {
+    let info = mountmate_core::update::check_for_updates(current_version)
+        .map_err(|error| error.to_string())?;
+    if let Some(error) = info.trust_error {
+        return Err(error.to_string());
+    }
+    let asset = info.asset.ok_or("update has no verified platform asset")?;
+    println!(
+        "verified update current={} latest={} newer={} asset={} key_id={} url={}",
+        info.current_version,
+        info.latest_version,
+        info.is_newer,
+        asset.name(),
+        asset.key_id(),
+        info.release_url
+    );
+    Ok(())
+}
+
 fn exercise_local(assets_directory: &Path, version: &str, channel: &str) -> Result<(), String> {
     let channel = parse_channel(channel)?;
     let (private, public) = generate_signing_key().map_err(|error| error.to_string())?;
@@ -80,7 +100,7 @@ fn exercise_local(assets_directory: &Path, version: &str, channel: &str) -> Resu
 fn generate(public_key_output: &Path) -> Result<(), String> {
     if io::stdout().is_terminal() {
         return Err(
-            "refusing to print a private key to a terminal; pipe stdout directly to the protected secret store"
+            "refusing to print a private key to a terminal; redirect stdout directly to a protected local file"
                 .into(),
         );
     }
@@ -96,7 +116,7 @@ fn generate(public_key_output: &Path) -> Result<(), String> {
     .map_err(|error| format!("could not write public key registry: {error}"))?;
     io::stdout()
         .write_all(private.as_bytes())
-        .map_err(|error| format!("could not send private key to secret store: {error}"))?;
+        .map_err(|error| format!("could not write private key to stdout: {error}"))?;
     Ok(())
 }
 
@@ -258,7 +278,7 @@ fn verify_published_auxiliary(
     };
     let bytes = read_bounded(local_path, maximum, name)?;
     let expected_url =
-        format!("https://github.com/Stardust0831/ssh-mountmate/releases/download/{tag}/{name}");
+        format!("https://github.com/AI4SAI/ssh-mountmate/releases/download/{tag}/{name}");
     if published.size != bytes.len() as u64
         || published.digest != format!("sha256:{:x}", Sha256::digest(&bytes))
         || published.url != expected_url
@@ -284,6 +304,6 @@ fn read_bounded(path: &Path, maximum: usize, description: &str) -> Result<Vec<u8
 }
 
 fn help() -> String {
-    "usage:\n  update-signing generate PUBLIC_KEYS_JSON > PRIVATE_KEY_PIPE\n  update-signing manifest ASSETS_DIR VERSION CHANNEL KEY_ID OUTPUT_JSON\n  update-signing sign MANIFEST_JSON OUTPUT_SIG < PRIVATE_KEY_PIPE\n  update-signing verify-local MANIFEST_JSON SIGNATURE PUBLIC_KEYS_JSON ASSETS_DIR\n  update-signing exercise-local ASSETS_DIR VERSION CHANNEL\n  update-signing verify-published MANIFEST_JSON SIGNATURE PUBLIC_KEYS_JSON RELEASE_JSON"
+    "usage:\n  update-signing check-update CURRENT_VERSION\n  update-signing generate PUBLIC_KEYS_JSON > PRIVATE_KEY_FILE\n  update-signing manifest ASSETS_DIR VERSION CHANNEL KEY_ID OUTPUT_JSON\n  update-signing sign MANIFEST_JSON OUTPUT_SIG < PRIVATE_KEY_FILE\n  update-signing verify-local MANIFEST_JSON SIGNATURE PUBLIC_KEYS_JSON ASSETS_DIR\n  update-signing exercise-local ASSETS_DIR VERSION CHANNEL\n  update-signing verify-published MANIFEST_JSON SIGNATURE PUBLIC_KEYS_JSON RELEASE_JSON"
         .into()
 }

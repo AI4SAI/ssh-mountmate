@@ -4,6 +4,11 @@
 
 SSH MountMate is a cross-platform desktop app for mounting Linux servers as local drives or folders over SSH/SFTP.
 
+This AI4SAI distribution starts at **v0.0.1** and uses only
+[`AI4SAI/ssh-mountmate` releases](https://github.com/AI4SAI/ssh-mountmate/releases)
+and its own signed update trust root. Existing upstream installations need a manual
+first installation. See [local signing and release custody](docs/update-signing.md).
+
 It uses rclone for the actual mount operation and provides a small GUI around the parts that are usually tedious: dependency checks, SSH config import, rclone remote generation, mount options, logs, and startup mounts.
 
 ## What It Does

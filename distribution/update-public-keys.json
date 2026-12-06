@@ -1,9 +1,9 @@
 {
+  "schema_version": 1,
   "keys": [
     {
-      "key_id": "ed25519-563e14d2c6b880f9",
-      "public_key": "PH52X//mz6AzbVSYsG7cqiX5Tn/RZ8PkCy0UFme8hb0="
+      "key_id": "ed25519-b08e12aa2abcc82b",
+      "public_key": "uZW2dxQ7tNnnp5c4zM24W/lzvLmg3VvT0aq2/IDay2Y="
     }
-  ],
-  "schema_version": 1
+  ]
 }

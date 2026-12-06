@@ -47,6 +47,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          stable_count="$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" --jq '[.[] | select(.draft == false and .prerelease == false)] | length')"
+          if [ "$stable_count" -eq 0 ]; then
+            echo 'First AI4SAI release: live signed update checks must run after local publication.'
+            exit 0
+          fi
           log="${RUNNER_TEMP}/live-update-check.log"
           for attempt in 1 2 3; do
             if cargo test --package mountmate-core update_live_ --all-features -- --ignored --test-threads=1 2>&1 | tee "$log"; then

@@ -57,7 +57,7 @@ fn published(manifest: &SignedUpdateManifestV1) -> Vec<PublishedAsset> {
             size: asset.size,
             digest: format!("sha256:{}", asset.sha256),
             url: format!(
-                "https://github.com/Stardust0831/ssh-mountmate/releases/download/v{}/{}",
+                "https://github.com/AI4SAI/ssh-mountmate/releases/download/v{}/{}",
                 manifest.version, asset.name
             ),
         })
@@ -86,6 +86,29 @@ fn correctly_signed_release_produces_verified_platform_asset() {
         verified.asset("SSHMountMate-linux-x64.zip").unwrap().name,
         "SSHMountMate-linux-x64.zip"
     );
+}
+
+#[test]
+fn ai4sai_signature_cannot_authorize_upstream_asset_urls() {
+    let (private, public) = test_key();
+    let manifest = manifest_for(&public.key_id);
+    let bytes = serde_json::to_vec(&manifest).unwrap();
+    let signature = sign_manifest(&private, &bytes).unwrap();
+    let keys = TrustedUpdateKeySet::new(vec![public]).unwrap();
+    let mut assets = published(&manifest);
+    assets[0].url = assets[0].url.replace("AI4SAI/", "Stardust0831/");
+
+    assert!(matches!(
+        verify_release_manifest(
+            &bytes,
+            signature.as_bytes(),
+            &keys,
+            "v0.4.1-alpha.1",
+            true,
+            &assets,
+        ),
+        Err(UpdateTrustError::ReleaseAssetMismatch(_))
+    ));
 }
 
 #[test]

@@ -104,7 +104,7 @@ fn published_rest_metadata_must_match_signed_files_and_all_six_assets() {
                 "size": std::fs::metadata(&path).unwrap().len(),
                 "digest": digest_file(&path),
                 "browser_download_url": format!(
-                    "https://github.com/Stardust0831/ssh-mountmate/releases/download/v0.4.1-alpha.1/{name}"
+                    "https://github.com/AI4SAI/ssh-mountmate/releases/download/v0.4.1-alpha.1/{name}"
                 )
             })
         })
@@ -118,7 +118,7 @@ fn published_rest_metadata_must_match_signed_files_and_all_six_assets() {
             "size": std::fs::metadata(path).unwrap().len(),
             "digest": digest_file(path),
             "browser_download_url": format!(
-                "https://github.com/Stardust0831/ssh-mountmate/releases/download/v0.4.1-alpha.1/{name}"
+                "https://github.com/AI4SAI/ssh-mountmate/releases/download/v0.4.1-alpha.1/{name}"
             )
         }));
     }

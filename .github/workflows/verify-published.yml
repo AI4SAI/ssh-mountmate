@@ -1,0 +1,76 @@
+name: Verify published AI4SAI release
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  public-update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - uses: dtolnay/rust-toolchain@fa04a1451ff1842e2626ccb99004d0195b455a88
+        with:
+          toolchain: 1.97.0
+      - name: Install verifier dependencies
+        run: |
+          sudo apt-get -o Acquire::ForceIPv4=true -o Acquire::Retries=5 update
+          sudo apt-get -o Acquire::ForceIPv4=true -o Acquire::Retries=5 install -y libdbus-1-dev pkg-config
+      - name: Build the client verifier and run signature rejection tests
+        run: |
+          cargo build --locked --release -p mountmate-core --bin update-signing
+          cargo test --locked -p mountmate-core --test update_signature --test update_signing_cli
+      - name: Verify anonymous downloads with the client trust root
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -n1)"
+          tag="v${version}"
+          prerelease=false
+          case "$version" in *-*) prerelease=true ;; esac
+          mkdir public-assets
+          curl --fail --location --retry 3 --silent --show-error \
+            "https://api.github.com/repos/AI4SAI/ssh-mountmate/releases/tags/${tag}" > public-release.json
+          jq -e --arg tag "$tag" --argjson prerelease "$prerelease" \
+            '.tag_name == $tag and .draft == false and .prerelease == $prerelease' public-release.json
+          base="https://github.com/AI4SAI/ssh-mountmate/releases/download/${tag}"
+          for name in SSHMountMate-linux-x64.zip SSHMountMate-linux-arm64.zip \
+            SSHMountMate-macos-x64.zip SSHMountMate-macos-arm64.zip \
+            SSHMountMate-windows-x64.zip SSHMountMate-windows-arm64.zip \
+            "SSHMountMate-${tag}-amd64.exe" "SSHMountMate-${tag}-arm64.exe" \
+            SSHMountMate-update-manifest-v1.json SSHMountMate-update-manifest-v1.sig \
+            SHA256SUMS.txt update-public-keys.json BUILD-PROVENANCE.json; do
+            curl --fail --location --retry 3 --silent --show-error "$base/$name" -o "public-assets/$name"
+          done
+          (cd public-assets && sha256sum --check SHA256SUMS.txt)
+          cmp distribution/update-public-keys.json public-assets/update-public-keys.json
+          jq -e --arg sha "$GITHUB_SHA" '.source_sha == $sha' public-assets/BUILD-PROVENANCE.json
+          verifier=target/release/update-signing
+          manifest=public-assets/SSHMountMate-update-manifest-v1.json
+          signature=public-assets/SSHMountMate-update-manifest-v1.sig
+          keys=distribution/update-public-keys.json
+          "$verifier" verify-local "$manifest" "$signature" "$keys" public-assets
+          "$verifier" verify-published "$manifest" "$signature" "$keys" public-release.json
+          cp "$manifest" tampered-manifest.json
+          printf ' ' >> tampered-manifest.json
+          if "$verifier" verify-local tampered-manifest.json "$signature" "$keys" public-assets; then
+            echo 'Tampered manifest was accepted' >&2
+            exit 1
+          fi
+          cp -a public-assets tampered-assets
+          printf 'tampered' >> tampered-assets/SSHMountMate-linux-x64.zip
+          if "$verifier" verify-local "$manifest" "$signature" "$keys" tampered-assets; then
+            echo 'Tampered package was accepted' >&2
+            exit 1
+          fi
+          "$verifier" check-update "$version"
+          "$verifier" check-update 0.0.0
+      - name: Exercise public stable, preview, REST and fallback update paths
+        run: cargo test --locked --package mountmate-core update_live_ --all-features -- --ignored --test-threads=1

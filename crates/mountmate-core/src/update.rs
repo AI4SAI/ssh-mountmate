@@ -21,13 +21,12 @@ use crate::update_manifest::{
     verify_release_manifest, verify_release_manifest_identity,
 };
 
-const REPOSITORY: &str = "Stardust0831/ssh-mountmate";
-const RELEASES_API: &str =
-    "https://api.github.com/repos/Stardust0831/ssh-mountmate/releases?per_page=20";
+const REPOSITORY: &str = "AI4SAI/ssh-mountmate";
+const RELEASES_API: &str = "https://api.github.com/repos/AI4SAI/ssh-mountmate/releases?per_page=20";
 const LATEST_RELEASE_API: &str =
-    "https://api.github.com/repos/Stardust0831/ssh-mountmate/releases/latest";
-const LATEST_RELEASE_PAGE: &str = "https://github.com/Stardust0831/ssh-mountmate/releases/latest";
-const RELEASES_ATOM: &str = "https://github.com/Stardust0831/ssh-mountmate/releases.atom";
+    "https://api.github.com/repos/AI4SAI/ssh-mountmate/releases/latest";
+const LATEST_RELEASE_PAGE: &str = "https://github.com/AI4SAI/ssh-mountmate/releases/latest";
+const RELEASES_ATOM: &str = "https://github.com/AI4SAI/ssh-mountmate/releases.atom";
 const MAX_RELEASE_FEED_BYTES: usize = 512 * 1024;
 const DEFAULT_DOWNLOAD_LIMIT: u64 = 512 * 1024 * 1024;
 const MAX_ARCHIVE_FILES: usize = 20_000;
@@ -1111,7 +1110,7 @@ mod tests {
             r#"{
                 "name": "SSHMountMate-windows-x64.zip",
                 "url": "https://api.github.com/repos/example/releases/assets/1",
-                "browser_download_url": "https://github.com/Stardust0831/ssh-mountmate/releases/download/v1/file.zip",
+                "browser_download_url": "https://github.com/AI4SAI/ssh-mountmate/releases/download/v1/file.zip",
                 "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
                 "size": 1
             }"#,
@@ -1119,7 +1118,7 @@ mod tests {
         .unwrap();
         assert_eq!(
             asset.url,
-            "https://github.com/Stardust0831/ssh-mountmate/releases/download/v1/file.zip"
+            "https://github.com/AI4SAI/ssh-mountmate/releases/download/v1/file.zip"
         );
     }
 
@@ -1254,11 +1253,11 @@ mod tests {
     fn atom_release_feed_selects_highest_channel_version_and_rejects_other_links() {
         let feed = br#"<?xml version="1.0" encoding="UTF-8"?>
         <feed xmlns="http://www.w3.org/2005/Atom">
-          <entry><link rel="alternate" type="text/html" href="https://github.com/Stardust0831/ssh-mountmate/releases/tag/v0.4.1-alpha.5"/></entry>
-          <entry><link rel="alternate" type="text/html" href="https://github.com/Stardust0831/ssh-mountmate/releases/tag/v0.4.1-alpha.6"/></entry>
-          <entry><link rel="alternate" type="text/html" href="https://example.com/Stardust0831/ssh-mountmate/releases/tag/v99.0.0"/></entry>
+          <entry><link rel="alternate" type="text/html" href="https://github.com/AI4SAI/ssh-mountmate/releases/tag/v0.4.1-alpha.5"/></entry>
+          <entry><link rel="alternate" type="text/html" href="https://github.com/AI4SAI/ssh-mountmate/releases/tag/v0.4.1-alpha.6"/></entry>
+          <entry><link rel="alternate" type="text/html" href="https://example.com/AI4SAI/ssh-mountmate/releases/tag/v99.0.0"/></entry>
           <entry><link rel="alternate" type="text/html" href="https://github.com/other/repository/releases/tag/v99.0.0"/></entry>
-          <entry><link rel="alternate" type="text/html" href="https://github.com/Stardust0831/ssh-mountmate/releases/tag/%20v99.0.0%20"/></entry>
+          <entry><link rel="alternate" type="text/html" href="https://github.com/AI4SAI/ssh-mountmate/releases/tag/%20v99.0.0%20"/></entry>
         </feed>"#;
 
         let releases = releases_from_atom(feed).unwrap();
@@ -1267,7 +1266,7 @@ mod tests {
         assert!(selected.prerelease);
         assert_eq!(
             selected.html_url,
-            "https://github.com/Stardust0831/ssh-mountmate/releases/tag/v0.4.1-alpha.6"
+            "https://github.com/AI4SAI/ssh-mountmate/releases/tag/v0.4.1-alpha.6"
         );
     }
 
@@ -1320,20 +1319,21 @@ mod tests {
     #[test]
     fn stable_redirect_rejects_untrusted_or_noncanonical_urls_before_loading_assets() {
         for url in [
-            "http://github.com/Stardust0831/ssh-mountmate/releases/tag/v0.6.2",
-            "https://example.com/Stardust0831/ssh-mountmate/releases/tag/v0.6.2",
-            "https://github.com:8443/Stardust0831/ssh-mountmate/releases/tag/v0.6.2",
-            "https://user@github.com/Stardust0831/ssh-mountmate/releases/tag/v0.6.2",
+            "http://github.com/AI4SAI/ssh-mountmate/releases/tag/v0.6.2",
+            "https://example.com/AI4SAI/ssh-mountmate/releases/tag/v0.6.2",
+            "https://github.com:8443/AI4SAI/ssh-mountmate/releases/tag/v0.6.2",
+            "https://user@github.com/AI4SAI/ssh-mountmate/releases/tag/v0.6.2",
             "https://github.com/other/ssh-mountmate/releases/tag/v0.6.2",
+            "https://github.com/Stardust0831/ssh-mountmate/releases/tag/v0.6.2",
             "https://github.com/Stardust0831/other/releases/tag/v0.6.2",
-            "https://github.com/Stardust0831/ssh-mountmate/releases/latest",
-            "https://github.com/Stardust0831/ssh-mountmate/releases/tag/0.6.2",
-            "https://github.com/Stardust0831/ssh-mountmate/releases/tag/v0.6",
-            "https://github.com/Stardust0831/ssh-mountmate/releases/tag/v0.6.2-alpha.1",
-            "https://github.com/Stardust0831/ssh-mountmate/releases/tag/%760.6.2",
-            "https://github.com/Stardust0831/ssh-mountmate/releases/tag/v0.6.2/extra",
-            "https://github.com/Stardust0831/ssh-mountmate/releases/tag/v0.6.2?other=tag",
-            "https://github.com/Stardust0831/ssh-mountmate/releases/tag/v0.6.2#other",
+            "https://github.com/AI4SAI/ssh-mountmate/releases/latest",
+            "https://github.com/AI4SAI/ssh-mountmate/releases/tag/0.6.2",
+            "https://github.com/AI4SAI/ssh-mountmate/releases/tag/v0.6",
+            "https://github.com/AI4SAI/ssh-mountmate/releases/tag/v0.6.2-alpha.1",
+            "https://github.com/AI4SAI/ssh-mountmate/releases/tag/%760.6.2",
+            "https://github.com/AI4SAI/ssh-mountmate/releases/tag/v0.6.2/extra",
+            "https://github.com/AI4SAI/ssh-mountmate/releases/tag/v0.6.2?other=tag",
+            "https://github.com/AI4SAI/ssh-mountmate/releases/tag/v0.6.2#other",
         ] {
             let result = update_info_from_latest_redirect(&Url::parse(url).unwrap(), |_| {
                 panic!("untrusted redirect must not trigger signed asset loading: {url}")
@@ -1366,9 +1366,9 @@ mod tests {
     fn update_live_release_channels_decode_and_select_expected_versions() {
         let client = update_client(Duration::from_secs(30)).unwrap();
         let releases = fetch_releases_retry(&client).unwrap();
-        let preview = select_release_for_channel("v0.4.0-alpha.1", releases).unwrap();
+        let preview = select_release_for_channel("v0.0.0-alpha.1", releases).unwrap();
         assert!(
-            compare_versions("v0.4.0-alpha.1", &preview.tag_name)
+            compare_versions("v0.0.0-alpha.1", &preview.tag_name)
                 .unwrap()
                 .is_lt()
         );
@@ -1383,7 +1383,7 @@ mod tests {
     #[ignore = "requires live GitHub stable release pages and signed assets"]
     fn update_live_stable_fallback_returns_a_verified_platform_asset() {
         let client = update_client(Duration::from_secs(30)).unwrap();
-        let info = fetch_latest_release_redirect(&client, "v0.6.1").unwrap();
+        let info = fetch_latest_release_redirect(&client, "v0.0.0").unwrap();
         assert!(info.is_newer);
         assert!(parse_version(&info.latest_version).unwrap().pre.is_empty());
         assert!(info.trust_error.is_none());
@@ -1399,9 +1399,9 @@ mod tests {
     #[ignore = "requires live GitHub release pages and signed assets"]
     fn update_live_prerelease_fallback_returns_a_verified_platform_asset() {
         let client = update_client(Duration::from_secs(30)).unwrap();
-        let info = fetch_prerelease_from_atom(&client, "v0.4.1-alpha.4").unwrap();
+        let info = fetch_prerelease_from_atom(&client, "v0.0.0-alpha.1").unwrap();
         assert!(
-            compare_versions("v0.4.1-alpha.4", &info.latest_version)
+            compare_versions("v0.0.0-alpha.1", &info.latest_version)
                 .unwrap()
                 .is_lt()
         );
@@ -1412,9 +1412,9 @@ mod tests {
     #[test]
     #[ignore = "requires live GitHub update endpoints"]
     fn update_live_public_prerelease_check_returns_a_verified_platform_asset() {
-        let info = check_for_updates("v0.4.1-alpha.4").unwrap();
+        let info = check_for_updates("v0.0.0-alpha.1").unwrap();
         assert!(
-            compare_versions("v0.4.1-alpha.4", &info.latest_version)
+            compare_versions("v0.0.0-alpha.1", &info.latest_version)
                 .unwrap()
                 .is_lt()
         );
