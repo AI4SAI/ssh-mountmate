@@ -21,5 +21,8 @@ if [[ "$mode" == build ]]; then
     libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libgtk-3-dev \
     libayatana-appindicator3-dev libfuse-dev libdbus-1-dev
 fi
+if [[ ! -s /etc/machine-id ]]; then
+  dbus-uuidgen > /etc/machine-id
+fi
 dbus-uuidgen --ensure=/etc/machine-id
 

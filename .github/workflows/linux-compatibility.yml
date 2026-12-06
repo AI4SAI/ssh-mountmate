@@ -1,6 +1,21 @@
 name: Linux compatibility
 
 on:
+  pull_request:
+    paths:
+      - '.github/workflows/linux-compatibility.yml'
+      - 'scripts/linux-ci-dependencies.sh'
+      - 'scripts/verify-linux-abi.sh'
+      - 'tests/**'
+      - 'crates/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - '.cargo/**'
+      - 'rust-toolchain*'
+      - '.github/actions/rclone/**'
+      - 'scripts/build-rclone.sh'
+      - 'scripts/verify-rclone.sh'
+      - 'patches/**'
   workflow_call:
     inputs:
       artifact-prefix:
