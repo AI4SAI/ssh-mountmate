@@ -5,6 +5,9 @@ archive=$(realpath "${1:?release ZIP required}")
 test_tools=$(realpath "${2:?prebuilt test tools directory required}")
 test_root=$(mktemp -d "${RUNNER_TEMP:-/tmp}/linux-compatibility-XXXXXX")
 trap 'rm -rf "$test_root"' EXIT
+for command in gdbus gio gtk-sni-tray-standalone weston openbox xdotool xvfb-run ssh fusermount3; do
+  command -v "$command" >/dev/null || { echo "Missing runtime test dependency: $command" >&2; exit 1; }
+done
 package_root="$test_root/package"
 mkdir -p "$package_root"
 unzip -q "$archive" -d "$package_root"

@@ -28,6 +28,10 @@ cleanup() {
     wait "$notification_pid" 2>/dev/null || true
   fi
   if [[ "$status" != "0" ]]; then
+    printf '%s\n' '--- Tray host stderr ---' >&2
+    cat "$test_root/tray-host.stderr" >&2 2>/dev/null || true
+    printf '%s\n' '--- Notification daemon stderr ---' >&2
+    cat "$test_root/dunst.stderr" >&2 2>/dev/null || true
     printf '%s\n' '--- SSH MountMate stdout ---' >&2
     cat "$test_root/gui.stdout" >&2 2>/dev/null || true
     printf '%s\n' '--- SSH MountMate stderr ---' >&2
