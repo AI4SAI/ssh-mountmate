@@ -14,6 +14,7 @@ apt-get "${apt_options[@]}" install -y --no-install-recommends \
   libwayland-egl1 libgl1-mesa-dri libegl1 libgl1 libgtk-3-0 \
   libayatana-appindicator3-1 libfuse2 fuse3 openssh-client \
   xvfb xauth xdotool x11-utils openbox xterm dbus-x11 dunst \
+  fonts-dejavu-core xfonts-base \
   haskell-gtk-sni-tray-utils weston
 if [[ "$mode" == build ]]; then
   apt-get "${apt_options[@]}" install -y --no-install-recommends \
